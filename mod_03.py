@@ -6,6 +6,7 @@ from lib import (
     clean_number,
     continue_sequence,
     copy_file,
+    delete_path,
     display_message,
     display_path_desc,
     ensure_path_exists,
@@ -19,8 +20,8 @@ from lib import (
 
 # Module variables
 mod_name = "Compile Revision Files"
-mod_ver = "2"
-date = "19 Nov 2026"
+mod_ver = "3"
+date = "03 Dec 2026"
 email = "tlcpineda.projects@gmail.com"
 compile_dir_base = "COMPILED TO PDF"
 jpeg_res = 72  # dpi
@@ -97,7 +98,7 @@ def compile_revision() -> None:
         #Clean up JPEG folder in revision folder;
         # JPEG files required in PROJECT S for Client revisions only.
         if not is_cr:
-            del_jpeg(jpeg_dir)
+            delete_path(jpeg_dir)
 
         return
 
@@ -125,36 +126,6 @@ def save_jpeg(rgb: Image.Image, dest_path: str, jpeg_name: str) -> str:
         display_message("ERROR", "Failed to save file.", f"{e}")
 
         return ""
-
-
-def del_jpeg(dest_path: str) -> None:
-    """Delete the temporary JPEG folder and its contents using os."""
-    # Check if the directory exists before deleting.
-    if not os.path.exists(dest_path):
-        display_message("ERROR", "JPEG folder does not exist.")
-        return
-
-    try:
-        # Walk through the directory tree from bottom to top.
-        for root, dirs, files in os.walk(dest_path, topdown=False):
-            # Delete each file in the current directory.
-            for file in files:
-                file_path = os.path.join(root, file)
-                os.remove(file_path)
-
-            # Delete each subdirectory in the current directory.
-            for dir_name in dirs:
-                dir_path = os.path.join(root, dir_name)
-                os.rmdir(dir_path)
-
-        # Remove the root directory itself after it is empty.
-        os.rmdir(dest_path)
-
-        display_message("SUCCESS", "JPEG folder and files deleted from revision folder.")
-
-    except Exception as e:  # noqa: BLE001
-        # Handle deletion errors gracefully.
-        display_message("ERROR", "Failed to delete JPEG folder.", f"{e}")
 
 
 def compile_pdf_file(image_paths: list, pdf_path: str) -> None:
@@ -266,6 +237,7 @@ def sort_by_ordinal_num(dest_path: str) -> int:
     except Exception as e:  # noqa: BLE001
         display_message("ERROR", "Failed to get sorting key from PSD filename.", f"{e}")
         return 0  # Fallback value if no valid trailing number is found.
+
 
 if __name__ == "__main__":
     welcome_sequence([mod_name, f"ver {mod_ver} {date}", email])
