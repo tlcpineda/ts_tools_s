@@ -370,6 +370,39 @@ def filter_files(source_path: str) -> list:
         return []  # Return empty list.
 
 
+def delete_path(dest_path: str) -> None:
+    """Delete specified directory path, walking and deleteing possible subdirectories and/or files within."""
+    display_message("INFO", "Preparing to delete directory... ")
+    display_path_desc(dest_path, "folder")
+
+    # Check if the directory exists before proceeding.
+    if not os.path.exists(dest_path):
+        display_message("ERROR", "Directory does not exist.")
+        return
+
+    try:
+        # Walk through the directory tree from bottom to top.
+        for root, dirs, files in os.walk(dest_path, topdown=False):
+            # Delete each file in the current directory.
+            for file in files:
+                file_path = os.path.join(root, file)
+                os.remove(file_path)
+
+            # Delete each subdirectory in the current directory.
+            for dir_name in dirs:
+                dir_path = os.path.join(root, dir_name)
+                os.rmdir(dir_path)
+
+        # Remove the root directory itself after it is empty.
+        os.rmdir(dest_path)
+
+        display_message("SUCCESS", "Specified directory deleted.")
+
+    except Exception as e:  # noqa: BLE001
+        # Handle deletion errors gracefully.
+        display_message("ERROR", "Failed to delete directory.", f"{e}")
+
+
 def parse_pathname(parent_dir: str, basename: str, extname: str, pathtype: str) -> str:
     """
     :param basename: filename, where pathtype=="file"; subfolder name, where pathtype=="folder"
