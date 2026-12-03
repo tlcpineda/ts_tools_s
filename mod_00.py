@@ -4,7 +4,6 @@ from dotenv import load_dotenv
 from PIL import Image
 
 from lib import (
-    continue_sequence,
     copy_file,
     delete_path,
     display_message,
@@ -234,13 +233,12 @@ def is_copyright(dest_path: str) -> int:
     """
     Identify if filename has "copyright" in its name. Push file to last of sorting order.
     """
-
-    # TODO "copyright" or "colophon" to be used as keyword sorter
     filename = os.path.basename(dest_path)
 
     try:
-        # Check if "copyright" is in filename.
-        return 1 if "copyright" in filename.lower() else 0
+        # Check if "copyright" or "colophone" is in filename.
+        lowered_file = filename.lower()
+        return 1 if "copyright" in lowered_file or "colophon" in lowered_file else 0
 
     except Exception as e:  # noqa: BLE001
         display_message("ERROR", "Failed to get sorting key from PSD filename.", f"{e}")
