@@ -4,7 +4,9 @@ from dotenv import load_dotenv
 from PIL import Image
 
 from lib import (
+    continue_sequence,
     copy_file,
+    delete_path,
     display_message,
     display_path_desc,
     ensure_path_exists,
@@ -24,8 +26,8 @@ from lib import (
 
 # Module variables
 mod_name = "Preliminary Administrative Works"
-mod_ver = "1"
-date = "26 Oct 2026"
+mod_ver = "2"
+date = "04 Dec 2026"
 email = "tlcpineda.projects@gmail.com"
 
 # Two-character language ISO code
@@ -232,6 +234,8 @@ def is_copyright(dest_path: str) -> int:
     """
     Identify if filename has "copyright" in its name. Push file to last of sorting order.
     """
+
+    # TODO "copyright" or "colophon" to be used as keyword sorter
     filename = os.path.basename(dest_path)
 
     try:
@@ -243,67 +247,102 @@ def is_copyright(dest_path: str) -> int:
         return 0    # Fallback value.
 
 
-# def gen_pagination() -> tuple[list[list[str]], str, str, str]:
-#     """
-#     :return: csv_data, proj_name, vol_num, title_vol
-#     """
-#     try:
-#         cache = load_proj_cache(PROJ_CACHE)
-#         work_id, proj_name, title_en, vol_num, _, _ = get_term_details(cache)
-#         title_vol = f"{title_en}_{int(vol_num):03}"
-#
-#         print(f"\n<=> Generating pagination data for ' {title_vol} ' ... ")
-#
-#         csv_data = []
-#
-#         # Check if CSV file exists from previous run.
-#         csv_path = os.path.join(
-#             PARENT_LOCAL, proj_name, f"{csv_name_pre} {title_vol}.csv"
-#         )
-#
-#         if os.path.exists(csv_path):
-#             display_message("INFO", "Pagination data loaded from CSV file ... ")
-#             csv_data, _ = load_csv(csv_path)
-#
-#         else:
-#             # Tkinter method to process pagination data, pasted from webapp.
-#             csv_data = get_webapp_data(work_id, vol_num, title_vol)
-#             write_to_csv(csv_path, csv_heads + csv_data)
-#
-#         return csv_data, proj_name, vol_num, title_vol
-#
-#     except Exception as e:
-#         display_message("ERROR", "Failed to generate pagination data.", f"{e}")
-#
-#         return [], "", "", ""
+def resize_psd() -> None:
+    """
+    Collate reference PSD files in preparation for resizing (width, height, and/or resolution),
+    as may be required (minimum working resolution adopted is 96dpi), and then ultimately,
+    return reference PSD files to its respective reference folders (by chapter).
+    Resized PSD files will then be ready for use by prepare_files().
+    """
+    try:
+        cache = load_proj_cache(PROJ_CACHE)
+        sole_id, proj_name, term, chapters = get_term_details(cache)
+        term_chapters_psd = [[f"{term} JPEG/{int(sole_id):010}_{lang_iso_2_ref}_{ch}/PSD", ch] for ch in chapters]
+        temp_ref_folder_name = f"{term} rsz_tmp"
+        temp_ref_path = parse_pathname(PARENT_LOCAL, proj_name, temp_ref_folder_name, "folder")
 
-# def str_to_list(raw_text: str) -> list[list[str,]]:
-#     items = [item.strip() for item in raw_text.split("\n") if item.strip()]
-#
-#     if not items:
-#         display_message("WARN", "No data found.")
-#         return []
-#
-#     total_count = len(items)
-#
-#     display_message("INFO", f"Total of {total_count} number of data retrieved.")
-#
-#     # Perform the Multiple Check.
-#     remainder = total_count % cols
-#
-#     if remainder != 0:
-#         n1 = total_count - remainder
-#
-#         display_message(
-#             "ERROR",
-#             f"Expected {n1}, or {n1 + cols}; or multiples of {cols} number of data.",
-#         )
-#
-#         return []
-#
-#     display_message("SUCCESS", "Pagination data parsed.  Ready to write to CSV.")
-#
-#     return [items[i : i + cols] for i in range(0, total_count, cols)]
+        # Dictionary of paths, filled up during collation of reference PSD files;
+        # to be used when PSD files to be restored to original reference folders, by chapters
+        reverse_source_dest = {}
+
+        # Move reference files from term reference folder to temporary folder, by chapter.
+        for [ref_psd_folder, ch_num] in term_chapters_psd:
+            source_dir = parse_pathname(PARENT_LOCAL, proj_name, ref_psd_folder, "folder")
+
+            temp_psd_ch_name = f"PSD_{ch_num}"
+            dest_dir = parse_pathname(temp_ref_path, temp_psd_ch_name, "", "folder")
+            dest_dir_exists = ensure_path_exists(dest_dir, "folder")
+
+            if not dest_dir_exists:
+                display_message("WARN", f"Target folder ( .../{temp_psd_ch_name} ) not found.")
+                continue
+
+            reverse_source_dest[ch_num] = {
+                "temp_dir": dest_dir,
+                "ref_dir": source_dir
+            }
+
+            psd_files = filter_files(source_dir)
+
+            hor_bar(100, f"Copying contents of .../{ref_psd_folder} to .../{temp_ref_folder_name}/{temp_psd_ch_name} ...")
+
+            for file in psd_files:
+                base, ext = os.path.splitext(file)
+                ext = ext[1:]
+
+                # Copy reference PSD files to temporary folder.
+                copy_file(
+                    source_dir,
+                    dest_dir,
+                    base,
+                    ext
+                )
+
+        display_message("INFO", "Reference PSD files compilation complete.  Resize files in PS.")
+
+        resize_complete = False
+
+        while not resize_complete:
+            resp = input("\n>>> File resizing complete ([Y]es/[N]o) ? ").upper()
+            resize_complete = resp in ["Y", ""]
+
+        # Restoring files in temporary folder back to term reference folders.
+        display_message("INFO", "Restoring reference PSD files to term/chapter reference folders ...")
+
+        for k, v in reverse_source_dest.items():
+            temp_psd_part_path = f".../PSD_{k}"
+            src, dst = v.values()
+
+            hor_bar(100, f"Processing PSD files from {temp_psd_part_path} ...")
+
+            psd_files = filter_files(v["temp_dir"])
+
+            if not psd_files:
+                display_message("WARN", f"Folder ( {temp_psd_part_path} ) is empty.")
+                continue
+
+            for file in psd_files:
+                base, ext = os.path.splitext(file)
+                ext = ext[1:]
+
+                os.replace(
+                    parse_pathname(src, base, ext, "file"),
+                    parse_pathname(dst, base, ext, "file")
+                )
+
+            display_message("INFO", f"Files from {temp_psd_part_path} restored to reference folder.")
+
+        # Delete temporary folder.
+        display_message("INFO", "Deleting directory and contents ...")
+        display_path_desc(temp_ref_path, "folder")
+
+        delete_path(temp_ref_path)
+
+    except Exception as e:  # noqa: BLE001
+        display_message(
+            "ERROR", "Failed to resize reference PSD files.", f"{e}"
+        )
+
 
 if __name__ == "__main__":
     welcome_sequence([mod_name, f"ver {mod_ver} {date}", email])
@@ -320,6 +359,7 @@ if __name__ == "__main__":
             print(
                 "\n>>> Select an option :"
                 "\n>>>  [A]nalyse reference files ?"
+                "\n>>>  Res[I]ze reference PSD files ?"
                 "\n>>>  [P]repare working files ?"
                 "\n>>>  [U]pdate project cache dimensions ?"
                 "\n>>>  E[X]it and close this window ?"
@@ -327,7 +367,7 @@ if __name__ == "__main__":
 
             resp = input(">>> ").upper()
 
-            proper_resp = resp in ["A", "P", "U", "X"]
+            proper_resp = resp in ["A", "I", "P", "U", "X"]
 
         if resp == "X":
             print("\n<=> Closing down ...")
@@ -342,3 +382,5 @@ if __name__ == "__main__":
                 analyse_ref_files()
             elif resp == "U":
                 update_dims()
+            elif resp == "I":
+                resize_psd()
